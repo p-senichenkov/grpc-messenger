@@ -6,7 +6,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  check-style:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
