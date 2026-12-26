@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from grpc_tools.command import BuildPackageProtos
 from setuptools.command.build import build
 
@@ -9,4 +11,4 @@ class StrictProtos(BuildPackageProtos):
 
 
 class Build(build):
-    sub_commands = [("build_proto", None), *build.sub_commands]
+    sub_commands: ClassVar = [("build_proto", None), *build.sub_commands]

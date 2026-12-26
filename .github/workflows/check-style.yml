@@ -1,0 +1,27 @@
+name: check-style
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check-style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.17.6"
+      - run: ruff format --check .
+
+  lint-types:
+    runs-on: ubuntu-latest
+    env:
+      LINT_PATHS: lib tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv run --no-editable --with zuban zuban check $LINT_PATHS
