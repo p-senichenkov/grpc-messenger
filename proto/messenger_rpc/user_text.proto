@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+
+package messenger;
+
+message UserTextMessage {
+  string text = 1; // required
+  google.protobuf.Timestamp sent_at = 2;
+}

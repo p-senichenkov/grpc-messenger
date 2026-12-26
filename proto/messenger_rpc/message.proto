@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+import "messenger_rpc/control_message.proto";
+import "messenger_rpc/init.proto";
+import "messenger_rpc/user_text.proto";
+
+package messenger;
+
+message Message {
+  oneof msg {
+    // Note: nothing can be sent before InitRequest
+    InitRequest init_request = 1;
+    InitResponse init_response = 2;
+
+    UserTextMessage user_text = 3;
+
+    ControlMessage control = 4;
+  }
+}

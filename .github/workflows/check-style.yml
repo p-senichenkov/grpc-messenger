@@ -18,7 +18,7 @@ jobs:
   lint-types:
     runs-on: ubuntu-latest
     env:
-      LINT_PATHS: lib tests
+      LINT_PATHS: src tests
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

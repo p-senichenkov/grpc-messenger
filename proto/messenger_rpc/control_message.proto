@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+message ControlMessage {
+  oneof control {
+    Error error = 1;
+    GracefulShutdown graceful_shutdown = 2;
+  }
+}
+
+message Error {
+  enum Code {
+    ERR_CODE_UNSPECIFIED = 0;
+    INVALID_MESSAGE = 1;
+    // UNSPECIFIED is a default and stands for "parse error". Other is *specified* unknown error
+    // Doesn't matter for client, but may be useful for analytics
+    OTHER = 2;
+  }
+
+  Code code = 1; // required
+  string err_msg = 2;
+}
+
+message GracefulShutdown {
+  string reason = 1;
+}

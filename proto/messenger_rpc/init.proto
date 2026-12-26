@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package messenger;
+
+message InitRequest {
+  string username = 1; // required
+}
+
+message InitResponse {
+  // Everything's ok, ready to interchange messages
+}
