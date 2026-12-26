@@ -1,0 +1,4 @@
+include build_commands.py
+recursive-include proto *.proto
+recursive-include tests *.py
+global-exclude *_pb2.py *_pb2.pyi *_pb2_grpc.py
