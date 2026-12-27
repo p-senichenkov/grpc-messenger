@@ -17,7 +17,7 @@ class RpcServer(MessengerServicer):
 
     @staticmethod
     async def _read_requests(
-        requests: tp.AsyncGenerator[Message], processor: IMessageProcessor
+        requests: tp.AsyncIterator[Message], processor: IMessageProcessor
     ) -> None:
         async for req in requests:
             await processor.on_request(req)
@@ -46,7 +46,7 @@ async def server_listen(
 ) -> tp.AsyncGenerator[tuple[aio.Server, int]]:
     server = aio.server()
     add_MessengerServicer_to_server(RpcServer(messenger_factory), server)
-    address = f"{hostname}:{port}" if port else hostname
+    address = f"{hostname}:{port}" if port else f"{hostname}:0"
     port = server.add_insecure_port(address)
     await server.start()
     try:

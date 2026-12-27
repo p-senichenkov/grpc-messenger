@@ -8,6 +8,7 @@ import grpc
 from src.messenger.message_processor import IMessageProcessor
 from src.messenger.messenger_holder import MessengerFactory
 
+from messenger_rpc.message_pb2 import Message
 from messenger_rpc.messenger_pb2_grpc import MessengerStub
 
 
@@ -38,6 +39,22 @@ class RpcClient:
             tg.create_task(messenger.run())
             tg.create_task(self._receive(messenger.processor))
             tg.create_task(self._send(messenger.processor))
+
+
+# TODO: Either use it or remove
+class ClientChatRpc:
+    def __init__(self, stream: grpc.aio.StreamStreamCall[Message, Message]) -> None:
+        self._stream = stream
+
+    async def read(self) -> tp.AsyncGenerator[Message]:
+        async for req in self._stream:
+            yield req
+
+    async def write(self, msg: Message) -> None:
+        await self._stream.write(msg)
+
+    async def done_writing(self) -> None:
+        await self._stream.done_writing()
 
 
 @asynccontextmanager

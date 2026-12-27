@@ -19,17 +19,17 @@ class IMessageProcessor(abc.ABC):
 
     @property
     @abc.abstractmethod
-    def responses(self) -> tp.AsyncGenerator[Message]: ...
+    def responses(self) -> tp.AsyncIterator[Message]: ...
 
 
 # Messenger-facing side of processor
 class IRemoteProcessor(abc.ABC):
     @property
     @abc.abstractmethod
-    def requests(self) -> tp.AsyncGenerator[Message]: ...
+    def requests(self) -> tp.AsyncIterator[Message]: ...
 
     @abc.abstractmethod
-    def send_response(self, resp: Message) -> tp.Awaitable[None]: ...
+    async def send_response(self, resp: Message) -> None: ...
 
     @abc.abstractmethod
     def no_more_responses(self) -> None: ...
@@ -46,15 +46,13 @@ class MessageProcessor(IMessageProcessor, IRemoteProcessor):
 
     async def on_request(self, message: Message) -> None:
         err, new_state = self._state.on_message(message)
-        if err:
-            # TODO: That's kinda crutch-y
-            if not self._done_writing:
-                await self.send_response(Message(control=ControlMessage(error=err)))
+        # TODO: That's kinda crutch-y
+        if err and not self._done_writing:
+            await self.send_response(Message(control=ControlMessage(error=err)))
         if new_state:
             self._state = new_state
 
         self._request_queue.put_nowait(message)
-
 
     def no_more_requests(self) -> None:
         self._request_queue.shutdown()

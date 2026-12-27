@@ -1,10 +1,8 @@
-import abc
 import asyncio
 import typing as tp
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-import grpc
 from google.protobuf.timestamp import Timestamp
 
 from src.logger import logger
@@ -30,29 +28,7 @@ def _timestamp_to_datetime(ts: Timestamp):
     return ts.ToDatetime(UTC).astimezone(None)
 
 
-# Messenger-facing side of protocol
-class IProtocolHandler(abc.ABC):
-    @abc.abstractmethod
-    def incoming_messages(self) -> tp.AsyncGenerator[TextMessage]: ...
-
-    @abc.abstractmethod
-    async def send_message(self, message: str) -> None: ...
-
-    @abc.abstractmethod
-    async def send_error(self, code: Error.Code, msg: str) -> None: ...
-
-    @abc.abstractmethod
-    async def send_fatal(self, code: grpc.Status, msg: str) -> None: ...
-
-    # NOTE: Nothing can be sent after finish
-    @abc.abstractmethod
-    async def send_finish(self, reason: str = "Bye!") -> None: ...
-
-    @abc.abstractmethod
-    async def run(self) -> None: ...
-
-
-class ProtocolHandler(IProtocolHandler):
+class ProtocolHandler:
     def __init__(self, processor: IRemoteProcessor, init_info: InitInfo) -> None:
         self._processor = processor
 
@@ -63,7 +39,8 @@ class ProtocolHandler(IProtocolHandler):
         self._no_more_sends = False
         self._done_reading = True
 
-    async def incoming_messages(self) -> tp.AsyncGenerator[TextMessage]:
+    # TODO: Maybe do not mix everything here? :)
+    async def incoming_messages(self) -> tp.AsyncIterator[TextMessage]:
         async for msg in self._processor.requests:
             match msg_type := msg.WhichOneof("msg"):
                 case "init_info":
@@ -83,6 +60,8 @@ class ProtocolHandler(IProtocolHandler):
                         case "error":
                             error = control.error
                             logger().error(f"Error from peer: ({error.code}) {error.err_msg}")
+                            if error.severity == Error.FATAL:
+                                break
                         case "graceful_shutdown":
                             logger().info(
                                 "Peer requested graceful shutdown. "
@@ -109,16 +88,14 @@ class ProtocolHandler(IProtocolHandler):
             Message(user_text=UserTextMessage(text=message, sent_at=now))
         )
 
-    async def send_error(self, code: Error.Code, msg: str) -> None:
+    async def send_error(
+        self, code: Error.Code, msg: str, severity: Error.Severity = Error.NON_FATAL
+    ) -> None:
         self._outgoing_messages.put_nowait(
-            Message(control=ControlMessage(error=Error(code=code, err_msg=msg)))
+            Message(control=ControlMessage(error=Error(code=code, err_msg=msg, severity=severity)))
         )
 
-    async def send_fatal(self, code: grpc.Status, msg: str) -> None:
-        # Effectively it's the same =)
-        # TODO:
-        raise NotImplementedError()
-
+    # TODO: Perhaps we don't need a separate finish message, and can simply close the stream?
     async def send_finish(self, reason: str = "Bye!") -> None:
         self._outgoing_messages.put_nowait(
             Message(control=ControlMessage(graceful_shutdown=GracefulShutdown(reason=reason)))
