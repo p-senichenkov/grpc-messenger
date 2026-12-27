@@ -5,9 +5,9 @@ from src.messenger.message_processor import IMessageProcessor
 from src.messenger.messenger_holder import IMessengerHolder, MessengerFactory
 from src.rpc.client import RpcClient, client_connect
 from src.rpc.server import server_listen
+from tests.util import text_to_messages
 
 from messenger_rpc.message_pb2 import Message
-from messenger_rpc.user_text_pb2 import UserTextMessage
 
 
 class FakeProcessor(IMessageProcessor):
@@ -67,12 +67,8 @@ async def _make_server(
         await server.stop(1)
 
 
-def _text_to_messages(texts: list[str]) -> list[Message]:
-    return [Message(user_text=UserTextMessage(text=txt)) for txt in texts]
-
-
-_CLIENT_TO_SERVER = _text_to_messages(["Hello", "it's", "me", "client"])
-_SERVER_TO_CLIENT = _text_to_messages(["Here", "is", "Jonny"])
+_CLIENT_TO_SERVER = text_to_messages(["Hello", "it's", "me", "client"])
+_SERVER_TO_CLIENT = text_to_messages(["Here", "is", "Jonny"])
 
 
 async def test_client_server_simple():
@@ -97,8 +93,8 @@ async def test_multiple_clients():
 # Not really our application's logic, but I don't wanna deal with non-Unicode installations of
 # Python. Who knows whatever may go wrong there?
 async def test_preserves_unicode():
-    SERVER_TO_CLIENT = _text_to_messages(["🖐️"])
-    CLIENT_TO_SERVER = _text_to_messages(["你好"])
+    SERVER_TO_CLIENT = text_to_messages(["🖐️"])
+    CLIENT_TO_SERVER = text_to_messages(["你好"])
 
     async with (
         _make_server(SERVER_TO_CLIENT, CLIENT_TO_SERVER) as port,
