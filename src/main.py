@@ -1,42 +1,40 @@
 import asyncio
 import sys
 
+from src.logger import logger, setup_logger
 from src.messenger.message_processor import IMessageProcessor, IRemoteProcessor, MessageProcessor
 from src.messenger.messenger_holder import IMessengerHolder
+from src.messenger.protocol_handler import ProtocolHandler
 from src.rpc.client import client_connect
 from src.rpc.server import server_listen
 
-from messenger_rpc.control_message_pb2 import ControlMessage, GracefulShutdown
 from messenger_rpc.init_pb2 import InitInfo
-from messenger_rpc.message_pb2 import Message
-from messenger_rpc.user_text_pb2 import UserTextMessage
 
 
 class FakeMessenger:
     def __init__(self, processor: IRemoteProcessor, messages: list[str]) -> None:
-        self._processor = processor
+        INIT_INFO = InitInfo(username="Kuno")
+
+        self._protocol_handler = ProtocolHandler(processor, INIT_INFO)
         self._messages = messages
 
     async def _send(self) -> None:
-        await self._processor.send_response(Message(init_info=InitInfo(username="Fake")))
         for message in self._messages:
             print(f"Sending {message}")
-            await self._processor.send_response(Message(user_text=UserTextMessage(text=message)))
-        await self._processor.send_response(
-            Message(control=ControlMessage(graceful_shutdown=GracefulShutdown(reason="Bye!")))
-        )
-        self._processor.no_more_responses()
+            await self._protocol_handler.send_message(message)
+        await self._protocol_handler.send_finish("Kuno doesn't give a fuck!")
 
     async def _receive(self) -> None:
-        async for req in self._processor.requests:
-            print(req)
+        async for msg in self._protocol_handler.incoming_messages():
+            print(msg)
 
     async def run(self) -> None:
+        logger().info("Starting fake messenger...")
         async with asyncio.TaskGroup() as tg:
+            tg.create_task(self._protocol_handler.run())
             tg.create_task(self._send())
             tg.create_task(self._receive())
-        self._processor.no_more_responses()
-        print("Fake messenger finished")
+        logger().info("Fake messenger finished")
 
 
 class FakeMessengerHolder(IMessengerHolder):
@@ -53,6 +51,8 @@ class FakeMessengerHolder(IMessengerHolder):
 
 
 async def _main():
+    setup_logger()
+
     try:
         if len(sys.argv) >= 2:
             server_port = int(sys.argv[1])
