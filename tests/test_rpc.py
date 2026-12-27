@@ -1,8 +1,6 @@
 import typing as tp
 from contextlib import asynccontextmanager
 
-import grpc
-
 from src.messenger.message_processor import IMessageProcessor
 from src.messenger.messenger_holder import IMessengerHolder, MessengerFactory
 from src.rpc.client import RpcClient, client_connect
@@ -61,24 +59,49 @@ async def _make_client(
 @asynccontextmanager
 async def _make_server(
     messages: list[Message], expected_messages: list[Message]
-) -> tp.AsyncGenerator[tuple[grpc.aio.Server, int]]:
+) -> tp.AsyncGenerator[int]:
     async with server_listen(
         "localhost", None, _make_fake_messenger_factory(messages, expected_messages)
     ) as (server, port):
-        yield server, port
+        yield port
+        await server.stop(1)
 
 
 def _text_to_messages(texts: list[str]) -> list[Message]:
     return [Message(user_text=UserTextMessage(text=txt)) for txt in texts]
 
 
+_CLIENT_TO_SERVER = _text_to_messages(["Hello", "it's", "me", "client"])
+_SERVER_TO_CLIENT = _text_to_messages(["Here", "is", "Jonny"])
+
+
 async def test_client_server_simple():
-    CLIENT_TO_SERVER = _text_to_messages(["Hello", "it's", "me", "client"])
-    SERVER_TO_CLIENT = _text_to_messages(["Here", "is", "Jonny"])
+    async with (
+        _make_server(_SERVER_TO_CLIENT, _CLIENT_TO_SERVER) as port,
+        _make_client(port, _CLIENT_TO_SERVER, _SERVER_TO_CLIENT) as client,
+    ):
+        await client.run()
+
+
+async def test_multiple_clients():
+    async def _test_client(port: int):
+        async with _make_client(port, _CLIENT_TO_SERVER, _SERVER_TO_CLIENT) as client:
+            await client.run()
+
+    async with _make_server(_SERVER_TO_CLIENT, _CLIENT_TO_SERVER) as port:
+        await _test_client(port)
+        await _test_client(port)
+        await _test_client(port)
+
+
+# Not really our application's logic, but I don't wanna deal with non-Unicode installations of
+# Python. Who knows whatever may go wrong there?
+async def test_preserves_unicode():
+    SERVER_TO_CLIENT = _text_to_messages(["🖐️"])
+    CLIENT_TO_SERVER = _text_to_messages(["你好"])
 
     async with (
-        _make_server(SERVER_TO_CLIENT, CLIENT_TO_SERVER) as (server, port),
+        _make_server(SERVER_TO_CLIENT, CLIENT_TO_SERVER) as port,
         _make_client(port, CLIENT_TO_SERVER, SERVER_TO_CLIENT) as client,
     ):
         await client.run()
-        await server.stop(1)
