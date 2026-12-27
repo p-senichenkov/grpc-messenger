@@ -8,9 +8,8 @@ package messenger;
 
 message Message {
   oneof msg {
-    // Note: nothing can be sent before InitRequest
-    InitRequest init_request = 1;
-    InitResponse init_response = 2;
+    // Note: nothing can be sent before InitInfo
+    InitInfo init_info = 1;
 
     UserTextMessage user_text = 3;
 

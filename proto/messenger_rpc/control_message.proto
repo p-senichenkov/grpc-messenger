@@ -10,10 +10,13 @@ message ControlMessage {
 message Error {
   enum Code {
     ERR_CODE_UNSPECIFIED = 0;
+    // Message itself is invalid (e. g. missing a required field)
     INVALID_MESSAGE = 1;
+    // Message (may be) valid, but cannot be processed in the current state
+    INVALID_STATE = 2;
     // UNSPECIFIED is a default and stands for "parse error". Other is *specified* unknown error
     // Doesn't matter for client, but may be useful for analytics
-    OTHER = 2;
+    OTHER = 50;
   }
 
   Code code = 1; // required

@@ -1,0 +1,45 @@
+import abc
+
+from messenger_rpc.control_message_pb2 import Error
+from messenger_rpc.message_pb2 import Message
+
+
+class IProcessorState(abc.ABC):
+    @abc.abstractmethod
+    def on_message(self, msg: Message) -> "tuple[Error | None, IProcessorState | None]": ...
+
+
+def _invalid_state(err_msg: str) -> Error:
+    return Error(code=Error.INVALID_STATE, err_msg=err_msg)
+
+
+class WaitingInitInfo(IProcessorState):
+    def on_message(self, msg: Message) -> tuple[Error | None, IProcessorState | None]:
+        msg_type = msg.WhichOneof("msg")
+        match msg_type := msg.WhichOneof("msg"):
+            case "init_info":
+                return None, Working()
+            case "control":
+                # To prevent "error flood"
+                raise RuntimeError(f"Got {msg.control.WhichOneof('control')} before init info")
+            case _:
+                return _invalid_state(err_msg=f"Got {msg_type} before init info"), None
+
+
+class Working(IProcessorState):
+    def on_message(self, msg: Message) -> tuple[Error | None, IProcessorState | None]:
+        match msg.WhichOneof("msg"):
+            case "init_info":
+                return _invalid_state("Got extra init info"), None
+            case "control":
+                control = msg.control
+                if control.WhichOneof("control") == "graceful_shutdown":
+                    return None, Finished()
+                return None, None
+            case _:
+                return None, None
+
+
+class Finished(IProcessorState):
+    def on_message(self, msg: Message) -> tuple[Error | None, IProcessorState | None]:
+        return _invalid_state("Finished"), None

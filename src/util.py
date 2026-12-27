@@ -35,3 +35,11 @@ async def async_input() -> tp.AsyncGenerator[tp.Callable[..., tp.Awaitable[str]]
         finally:
             transport.close()
             os.set_blocking(fd, blocking)
+
+
+async def aiter_queue[T](queue: asyncio.Queue[T]) -> tp.AsyncGenerator[T]:
+    while True:
+        try:
+            yield await queue.get()
+        except asyncio.QueueShutDown:
+            return
