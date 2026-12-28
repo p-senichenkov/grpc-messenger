@@ -32,6 +32,8 @@ message Error {
   Severity severity = 3; // required
 }
 
+// TODO: Seems not so necessary. Graceful stream closure is graceful enough
 message GracefulShutdown {
+  // TODO: Reason is quite useless here. Graceful -- that's the reason
   string reason = 1;
 }

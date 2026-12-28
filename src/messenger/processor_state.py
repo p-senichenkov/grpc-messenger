@@ -28,6 +28,11 @@ class WaitingInitInfo(IProcessorState):
             case "init_info":
                 return None, Working()
             case "control":
+                if (
+                    msg.control.WhichOneof("control") == "error"
+                    and msg.control.error.severity == Error.FATAL
+                ):
+                    return None, Finished()
                 return _ignore_unexpected_control(msg.control)
             case _:
                 return _invalid_state(err_msg=f"Got {msg_type} before init info"), None
@@ -40,8 +45,12 @@ class Working(IProcessorState):
                 return _invalid_state("Got extra init info"), None
             case "control":
                 control = msg.control
-                if control.WhichOneof("control") == "graceful_shutdown":
-                    return None, Finished()
+                match control.WhichOneof("control"):
+                    case "graceful_shutdown":
+                        return None, Finished()
+                    case "error":
+                        if control.error.severity == Error.FATAL:
+                            return None, Finished()
                 return None, None
             case _:
                 return None, None
