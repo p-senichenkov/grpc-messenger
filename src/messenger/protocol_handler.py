@@ -28,6 +28,7 @@ def _timestamp_to_datetime(ts: Timestamp):
     return ts.ToDatetime(UTC).astimezone(None)
 
 
+# Unfortunately, when working with network protocols, there *must* be The Great Switch. This is it
 class ProtocolHandler:
     def __init__(self, processor: IRemoteProcessor, init_info: InitInfo) -> None:
         self._processor = processor
@@ -46,7 +47,7 @@ class ProtocolHandler:
                 case "init_info":
                     self._their_init_info = msg.init_info
                 case "user_text":
-                    # Processor state should have been check this already
+                    # Processor state should have been checked this already
                     assert self._their_init_info is not None, msg
                     user_text = msg.user_text
                     yield TextMessage(
@@ -59,7 +60,8 @@ class ProtocolHandler:
                     match control_type := control.WhichOneof("control"):
                         case "error":
                             error = control.error
-                            logger().error(f"Error from peer: ({error.code}) {error.err_msg}")
+                            err_sev = "Fatal error" if error.severity == Error.FATAL else "Error"
+                            logger().error(f"{err_sev} from peer: ({error.code}) {error.err_msg}")
                             if error.severity == Error.FATAL:
                                 break
                         case "graceful_shutdown":
