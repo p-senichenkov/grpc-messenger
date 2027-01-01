@@ -3,13 +3,41 @@ from datetime import datetime
 
 import pytest
 
-from src.messenger.message_data import InitInfoData, MessageData, UserTextData
-from src.messenger.message_processor import IMessageProcessor, MessageProcessor
+from src.messenger.message_data import ErrorData, InitInfoData, MessageData, UserTextData
+from src.messenger.message_processor import MessageProcessor
 from src.messenger.messenger import IMessageIO, Messenger
-from src.messenger.messenger_holder import IMessengerHolder, MessengerFactory
+from src.rpc.chat_rpc import IChatRPC, MessengerFactory
 from src.rpc.client import client_connect
 from src.rpc.server import server_listen
-from tests.util import compare_message_data
+
+
+def _compare_init_info_data(expected: InitInfoData, actual: InitInfoData) -> None:
+    assert type(expected) is InitInfoData and type(actual) is InitInfoData
+    assert expected.username == actual.username
+
+
+def _compare_user_text_data(expected: UserTextData, actual: UserTextData) -> None:
+    assert type(expected) is UserTextData and type(actual) is UserTextData
+    assert expected.sender == actual.sender
+    assert expected.text == actual.text
+
+
+def _compare_error_data(expected: ErrorData, actual: ErrorData) -> None:
+    assert type(expected) is ErrorData and type(actual) is ErrorData
+    assert expected.severity == actual.severity
+    assert expected.code == actual.code
+    assert expected.msg == expected.sender
+
+
+def compare_message_data(expected: MessageData, actual: MessageData) -> None:
+    COMPARATORS = {
+        InitInfoData: _compare_init_info_data,
+        UserTextData: _compare_user_text_data,
+        ErrorData: _compare_error_data,
+    }
+
+    assert type(expected) is type(actual)
+    COMPARATORS[type(expected)](expected, actual)  # type: ignore[arg-type]
 
 
 class MockedIO(IMessageIO):
@@ -27,17 +55,18 @@ class MockedIO(IMessageIO):
         compare_message_data(exp, message)
 
 
-class MockedHolder(IMessengerHolder):
+class MockedHolder:
     def __init__(
-        self, inp: list[str], outp: list[MessageData], username: str, echo_input: bool = False
+        self,
+        rpc: IChatRPC,
+        inp: list[str],
+        outp: list[MessageData],
+        username: str,
+        echo_input: bool = False,
     ) -> None:
-        self._processor = MessageProcessor()
-        self._io = MockedIO(inp, outp)
-        self._messenger = Messenger(self._io, self._processor, username, echo_input=echo_input)
-
-    @property
-    def processor(self) -> IMessageProcessor:
-        return self._processor
+        self._messenger = Messenger(
+            MockedIO(inp, outp), MessageProcessor(rpc), username, echo_input=echo_input
+        )
 
     async def run(self) -> None:
         await self._messenger.run()
@@ -46,7 +75,7 @@ class MockedHolder(IMessengerHolder):
 def _make_mocked_factory(
     inp: list[str], outp: list[MessageData], username: str, echo_input: bool = False
 ) -> MessengerFactory:
-    return lambda: MockedHolder(inp, outp, username, echo_input)
+    return lambda rpc: MockedHolder(rpc, inp, outp, username, echo_input)
 
 
 def _user_text(text: str, sender: str) -> UserTextData:

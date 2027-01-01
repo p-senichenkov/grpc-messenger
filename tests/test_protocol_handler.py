@@ -24,7 +24,7 @@ class MockedProcessor(IRemoteProcessor):
     async def send_response(self, resp: Message) -> None:
         self._responses.append(resp)
 
-    def no_more_responses(self) -> None:
+    async def no_more_responses(self) -> None:
         pass
 
     @property

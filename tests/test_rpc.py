@@ -4,8 +4,8 @@ import typing as tp
 import pytest
 
 from src.rpc.chat_rpc import IChatRPC, MessengerFactory
-from src.rpc.client import new_client_connect
-from src.rpc.server import new_server_listen
+from src.rpc.client import client_connect
+from src.rpc.server import server_listen
 
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -66,9 +66,9 @@ async def test_client_server(
     s2c = _text_to_messages(server_to_client)
 
     async def _test_client(port: int):
-        async with new_client_connect(HOST, port, _make_messenger_factory(c2s, s2c)) as client:
+        async with client_connect(HOST, port, _make_messenger_factory(c2s, s2c)) as client:
             await client.run()
 
-    async with new_server_listen(HOST, None, _make_messenger_factory(s2c, c2s)) as (server, port):
+    async with server_listen(HOST, None, _make_messenger_factory(s2c, c2s)) as (server, port):
         await _test_client(port)
         await server.stop(1)
