@@ -76,4 +76,4 @@ class ProtocolHandler:
                 await self._processor.send_response(await self._outgoing_messages.get())
             except asyncio.QueueShutDown:
                 break
-        self._processor.no_more_responses()
+        await self._processor.no_more_responses()

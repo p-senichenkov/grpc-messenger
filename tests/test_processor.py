@@ -45,7 +45,7 @@ async def test_processor_simple(
     async def _send_responses() -> None:
         for response in response_messages:
             await processor.send_response(response)
-        processor.no_more_responses()
+        await processor.no_more_responses()
 
     async def _read_responses() -> None:
         idx = 0

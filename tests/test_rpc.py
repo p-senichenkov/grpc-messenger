@@ -1,103 +1,74 @@
+import asyncio
 import typing as tp
-from contextlib import asynccontextmanager
 
-from src.messenger.message_processor import IMessageProcessor
-from src.messenger.messenger_holder import IMessengerHolder, MessengerFactory
-from src.rpc.client import RpcClient, client_connect
-from src.rpc.server import server_listen
-from tests.util import text_to_messages
+import pytest
+
+from src.rpc.chat_rpc import IChatRPC, MessengerFactory
+from src.rpc.client import new_client_connect
+from src.rpc.server import new_server_listen
 
 from messenger_rpc.message_pb2 import Message
+from messenger_rpc.user_text_pb2 import UserTextMessage
 
 
-class FakeProcessor(IMessageProcessor):
-    def __init__(self, messages: list[Message], expected_messages: list[Message]) -> None:
+class MockedProcessor:
+    def __init__(
+        self, messages: tp.Iterable[Message], expected_messages: tp.Iterable[Message], rpc: IChatRPC
+    ) -> None:
         self._messages = messages
         self._expected_message = iter(expected_messages)
 
-    async def on_request(self, message: Message) -> None:
-        expected = next(self._expected_message, None)
-        assert message == expected
+        self._rpc = rpc
 
-    def no_more_requests(self) -> None:
-        assert next(self._expected_message, None) is None
+    async def _read_requests(self) -> None:
+        request_iter = iter(self._expected_message)
+        async for request in self._rpc.receive():
+            assert request == next(request_iter, None)
 
-    @property
-    async def responses(self) -> tp.AsyncGenerator[Message]:
-        for message in self._messages:
-            yield message
-
-
-class FakeMessengerHolder(IMessengerHolder):
-    def __init__(self, messages: list[Message], expected_messages: list[Message]) -> None:
-        self._processor = FakeProcessor(messages, expected_messages)
-
-    @property
-    def processor(self) -> FakeProcessor:
-        return self._processor
+    async def _send_responses(self) -> None:
+        for response in self._messages:
+            await self._rpc.send(response)
+        await self._rpc.done_sending()
 
     async def run(self) -> None:
-        pass
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(self._read_requests())
+            tg.create_task(self._send_responses())
 
 
-def _make_fake_messenger_factory(
+def _make_messenger_factory(
     messages: list[Message], expected_messages: list[Message]
 ) -> MessengerFactory:
-    return lambda: FakeMessengerHolder(messages, expected_messages)
+    return lambda rpc: MockedProcessor(messages, expected_messages, rpc)
 
 
-@asynccontextmanager
-async def _make_client(
-    port: int, messages: list[Message], expected_messages: list[Message]
-) -> tp.AsyncGenerator[RpcClient]:
-    async with client_connect(
-        "localhost", port, _make_fake_messenger_factory(messages, expected_messages)
-    ) as client:
-        yield client
+def _text_to_messages(texts: tp.Iterable[str]) -> list[Message]:
+    return [Message(user_text=UserTextMessage(text=txt)) for txt in texts]
 
 
-@asynccontextmanager
-async def _make_server(
-    messages: list[Message], expected_messages: list[Message]
-) -> tp.AsyncGenerator[int]:
-    async with server_listen(
-        "localhost", None, _make_fake_messenger_factory(messages, expected_messages)
-    ) as (server, port):
-        yield port
-        await server.stop(1)
+@pytest.mark.parametrize(
+    "client_to_server,server_to_client,client_count",
+    [
+        (["Hello", "it's", "me", "client"], ["Here", "is", "Jonny"], 1),
+        # Serer should be able to serve multiple clients
+        (["Ping", "-c", "1"], ["Мужчина, вы не видите, у нас обед"], 5),
+        # Not really our application's logic, but I don't wanna deal with non-Unicode installations of
+        # Python. Who knows whatever may go wrong there?
+        (["🖐️"], ["你好"], 1),
+    ],
+)
+async def test_client_server(
+    client_to_server: list[str], server_to_client: list[str], client_count: int
+):
+    HOST = "localhost"
 
+    c2s = _text_to_messages(client_to_server)
+    s2c = _text_to_messages(server_to_client)
 
-_CLIENT_TO_SERVER = text_to_messages(["Hello", "it's", "me", "client"])
-_SERVER_TO_CLIENT = text_to_messages(["Here", "is", "Jonny"])
-
-
-async def test_client_server_simple():
-    async with (
-        _make_server(_SERVER_TO_CLIENT, _CLIENT_TO_SERVER) as port,
-        _make_client(port, _CLIENT_TO_SERVER, _SERVER_TO_CLIENT) as client,
-    ):
-        await client.run()
-
-
-async def test_multiple_clients():
     async def _test_client(port: int):
-        async with _make_client(port, _CLIENT_TO_SERVER, _SERVER_TO_CLIENT) as client:
+        async with new_client_connect(HOST, port, _make_messenger_factory(c2s, s2c)) as client:
             await client.run()
 
-    async with _make_server(_SERVER_TO_CLIENT, _CLIENT_TO_SERVER) as port:
+    async with new_server_listen(HOST, None, _make_messenger_factory(s2c, c2s)) as (server, port):
         await _test_client(port)
-        await _test_client(port)
-        await _test_client(port)
-
-
-# Not really our application's logic, but I don't wanna deal with non-Unicode installations of
-# Python. Who knows whatever may go wrong there?
-async def test_preserves_unicode():
-    SERVER_TO_CLIENT = text_to_messages(["🖐️"])
-    CLIENT_TO_SERVER = text_to_messages(["你好"])
-
-    async with (
-        _make_server(SERVER_TO_CLIENT, CLIENT_TO_SERVER) as port,
-        _make_client(port, CLIENT_TO_SERVER, SERVER_TO_CLIENT) as client,
-    ):
-        await client.run()
+        await server.stop(1)

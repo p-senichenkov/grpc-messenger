@@ -4,8 +4,8 @@ import typing as tp
 
 from src.logger import logger
 from src.messenger.processor_state import IProcessorState, WaitingInitInfo
+from src.rpc.chat_rpc import IChatRPC
 
-from messenger_rpc.error_pb2 import Error
 from messenger_rpc.message_pb2 import Message
 
 
@@ -32,7 +32,7 @@ class IRemoteProcessor(abc.ABC):
     async def send_response(self, resp: Message) -> None: ...
 
     @abc.abstractmethod
-    def no_more_responses(self) -> None: ...
+    async def no_more_responses(self) -> None: ...
 
 
 async def _aiter_queue[T](queue: asyncio.Queue[T]) -> tp.AsyncGenerator[T]:
@@ -64,6 +64,7 @@ class MessageProcessor(IMessageProcessor, IRemoteProcessor):
             self._state = verdict.new_state
         if not verdict.ignore:
             self._request_queue.put_nowait(message)
+        # TODO: if verdict.break
 
     def no_more_requests(self) -> None:
         self._request_queue.shutdown()
@@ -75,7 +76,7 @@ class MessageProcessor(IMessageProcessor, IRemoteProcessor):
     async def send_response(self, resp: Message) -> None:
         self._response_queue.put_nowait(resp)
 
-    def no_more_responses(self) -> None:
+    async def no_more_responses(self) -> None:
         logger().info("Stopping processor...")
         self._finished = True
         self._request_queue.shutdown()
@@ -84,3 +85,41 @@ class MessageProcessor(IMessageProcessor, IRemoteProcessor):
     @property
     def responses(self) -> tp.AsyncGenerator[Message]:
         return _aiter_queue(self._response_queue)
+
+
+# TODO: Get rid of processor at all
+class NewProcessor(IRemoteProcessor):
+    def __init__(self, rpc: IChatRPC) -> None:
+        self._rpc = rpc
+
+        self._processing_requests = True
+        self._accepting_responses = True
+        self._state: IProcessorState = WaitingInitInfo()
+
+    # TODO: Maybe just bool? Doesn't sound good
+    async def _on_request(self, message: Message) -> Message | None:
+        if not self._processing_requests:
+            return
+
+        verdict = self._state.on_message(message)
+        # TODO: That's kinda crutch-y
+        if verdict.error and self._accepting_responses:
+            await self.send_response(Message(error=verdict.error))
+        if verdict.new_state:
+            self._state = verdict.new_state
+        if not verdict.ignore:
+            return message
+        # TODO: if verdict.break
+
+    @property
+    async def requests(self) -> tp.AsyncGenerator[Message]:
+        async for request in self._rpc.receive():
+            req = await self._on_request(request)
+            if req:
+                yield req
+
+    async def send_response(self, message: Message) -> None:
+        await self._rpc.send(message)
+
+    async def no_more_responses(self) -> None:
+        await self._rpc.done_sending()
