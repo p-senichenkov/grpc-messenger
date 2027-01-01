@@ -2,8 +2,8 @@ import abc
 import asyncio
 import typing as tp
 
+from src.logger import logger
 from src.messenger.processor_state import IProcessorState, WaitingInitInfo
-from src.util import aiter_queue
 
 from messenger_rpc.control_message_pb2 import ControlMessage
 from messenger_rpc.message_pb2 import Message
@@ -35,39 +35,52 @@ class IRemoteProcessor(abc.ABC):
     def no_more_responses(self) -> None: ...
 
 
+async def _aiter_queue[T](queue: asyncio.Queue[T]) -> tp.AsyncGenerator[T]:
+    while True:
+        try:
+            yield await queue.get()
+        except asyncio.QueueShutDown:
+            return
+
+
 class MessageProcessor(IMessageProcessor, IRemoteProcessor):
     def __init__(self) -> None:
         self._request_queue = asyncio.Queue[Message]()
         self._response_queue = asyncio.Queue[Message]()
 
-        self._done_writing = False
+        self._finished = False
 
         self._state: IProcessorState = WaitingInitInfo()
 
     async def on_request(self, message: Message) -> None:
-        err, new_state = self._state.on_message(message)
-        # TODO: That's kinda crutch-y
-        if err and not self._done_writing:
-            await self.send_response(Message(control=ControlMessage(error=err)))
-        if new_state:
-            self._state = new_state
+        if self._finished:
+            return
 
-        self._request_queue.put_nowait(message)
+        verdict = self._state.on_message(message)
+        # TODO: That's kinda crutch-y
+        if verdict.error and not self._finished:
+            await self.send_response(Message(control=ControlMessage(error=verdict.error)))
+        if verdict.new_state:
+            self._state = verdict.new_state
+        if not verdict.ignore:
+            self._request_queue.put_nowait(message)
 
     def no_more_requests(self) -> None:
         self._request_queue.shutdown()
 
     @property
     def requests(self) -> tp.AsyncGenerator[Message]:
-        return aiter_queue(self._request_queue)
+        return _aiter_queue(self._request_queue)
 
     async def send_response(self, resp: Message) -> None:
         self._response_queue.put_nowait(resp)
 
     def no_more_responses(self) -> None:
-        self._done_writing = True
+        logger().info("Stopping processor...")
+        self._finished = True
+        self._request_queue.shutdown()
         self._response_queue.shutdown()
 
     @property
     def responses(self) -> tp.AsyncGenerator[Message]:
-        return aiter_queue(self._response_queue)
+        return _aiter_queue(self._response_queue)

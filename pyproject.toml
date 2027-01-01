@@ -2,10 +2,15 @@
 name = "messenger"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = ["grpcio>=1.86.1", "protobuf>=7.37.1"]
+dependencies = [
+    "click>=8.5.1",
+    "grpcio>=1.86.1",
+    "prompt-toolkit>=3.0.53",
+    "protobuf>=7.37.1",
+]
 
 [project.scripts]
-messenger = "src.main:main"
+messenger = "src.cli:cli"
 
 [build-system]
 requires = ["setuptools==84.2.1", "grpcio-tools==1.86.1"]

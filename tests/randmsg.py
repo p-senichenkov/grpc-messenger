@@ -40,4 +40,4 @@ def fatal_error() -> Message:
 
 
 def graceful_shutdown() -> Message:
-    return Message(control=ControlMessage(graceful_shutdown=GracefulShutdown(reason=randstr())))
+    return Message(control=ControlMessage(graceful_shutdown=GracefulShutdown()))

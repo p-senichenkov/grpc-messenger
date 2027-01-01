@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from grpc import aio
 
+from src.logger import logger
 from src.messenger.message_processor import IMessageProcessor
 from src.messenger.messenger_holder import MessengerFactory
 
@@ -21,12 +22,14 @@ class RpcServer(MessengerServicer):
     ) -> None:
         async for req in requests:
             await processor.on_request(req)
+        logger().info("Server requests are over")
         processor.no_more_requests()
 
     @staticmethod
     async def _write_responses(context: aio.ServicerContext, processor: IMessageProcessor) -> None:
         async for resp in processor.responses:
             await context.write(resp)
+        logger().info("Server responses are over")
 
     async def Chat(self, requests, context) -> None:
         messenger = self._messenger_factory()

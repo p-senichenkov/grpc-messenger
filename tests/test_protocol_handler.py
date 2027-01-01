@@ -2,21 +2,13 @@ import typing as tp
 
 import pytest
 
+from src.messenger.message_data import MessageData, from_message
 from src.messenger.message_processor import IRemoteProcessor
 from src.messenger.protocol_handler import ProtocolHandler
 from tests import randmsg
 
-from messenger_rpc.control_message_pb2 import Error, GracefulShutdown
 from messenger_rpc.init_pb2 import InitInfo
 from messenger_rpc.message_pb2 import Message
-from messenger_rpc.user_text_pb2 import UserTextMessage
-
-
-def _randinit() -> InitInfo:
-    return randmsg.init_info().init_info
-
-
-type InnerMessage = UserTextMessage | Error | GracefulShutdown
 
 
 class MockedProcessor(IRemoteProcessor):
@@ -41,10 +33,10 @@ class MockedProcessor(IRemoteProcessor):
 
 
 async def _check_messages(
-    init_info: InitInfo, messages: tp.Iterable[Message], expected_messages: list[InnerMessage]
+    our_username: str, messages: tp.Iterable[Message], expected_messages: tp.Iterable[MessageData]
 ) -> None:
-    processor = MockedProcessor([Message(init_info=init_info)] + list(messages))
-    handler = ProtocolHandler(processor, init_info)
+    processor = MockedProcessor(messages)
+    handler = ProtocolHandler(processor, our_username)
 
     expected_iter = iter(expected_messages)
     async for msg in handler.incoming_messages():
@@ -53,48 +45,39 @@ async def _check_messages(
     assert next(expected_iter, None) is None
 
 
-async def _feed_messages(
-    init_info: InitInfo,
-    messages: tp.Iterable[Message],
-    shutdown_after: int = -1,
-) -> None:
-    inner_messages: list[InnerMessage] = []
-    for msg in messages:
-        if shutdown_after >= 0 and len(inner_messages) >= shutdown_after:
-            break
-        match msg.WhichOneof("msg"):
-            case "user_text":
-                inner_messages.append(msg.user_text)
-            case "control":
-                inner_messages.append(getattr(msg.control, msg.control.WhichOneof("control")))
-    await _check_messages(init_info, messages, inner_messages)
+async def _feed_messages(messages: list[Message], shutdown_after: int | None = None) -> None:
+    our_username = randmsg.randstr()
+    their_username = randmsg.randstr()
+
+    messages.insert(0, Message(init_info=InitInfo(username=their_username)))
+    message_data = [from_message(msg, their_username) for msg in messages]
+    if shutdown_after is not None:
+        message_data = message_data[: shutdown_after + 1]
+    await _check_messages(our_username, messages, message_data)
 
 
 @pytest.mark.parametrize(
     "messages",
     [
-        (
+        [
             randmsg.user_text(),
             randmsg.user_text(),
             randmsg.user_text(),
-            randmsg.graceful_shutdown(),
-        ),
-        (),
-        (randmsg.user_text(), randmsg.nonfatal_error(), randmsg.user_text()),
+        ],
+        [],
+        [randmsg.user_text(), randmsg.nonfatal_error(), randmsg.user_text()],
+        [randmsg.user_text(), randmsg.fatal_error()],
     ],
 )
-async def test_protocol_handler_input(messages: tp.Iterable[Message]) -> None:
-    await _feed_messages(_randinit(), messages)
+async def test_protocol_handler_input(messages: list[Message]) -> None:
+    await _feed_messages(messages)
 
 
 @pytest.mark.parametrize(
     "messages,shutdown_after",
-    [
-        ((randmsg.user_text(), randmsg.fatal_error(), randmsg.user_text()), 2),
-        ((randmsg.graceful_shutdown(), randmsg.user_text()), 1),
-    ],
+    [([randmsg.user_text(), randmsg.fatal_error(), randmsg.user_text()], 2)],
 )
 async def test_protocol_handler_early_shutdown(
-    messages: tp.Iterable[Message], shutdown_after: int
+    messages: list[Message], shutdown_after: int
 ) -> None:
-    await _feed_messages(_randinit(), messages, shutdown_after)
+    await _feed_messages(messages, shutdown_after)

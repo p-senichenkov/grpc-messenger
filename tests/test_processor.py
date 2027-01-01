@@ -7,6 +7,7 @@ from src.messenger.processor_state import Finished, IProcessorState, WaitingInit
 from tests import randmsg
 from tests.util import text_to_messages
 
+from messenger_rpc.control_message_pb2 import Error
 from messenger_rpc.message_pb2 import Message
 
 
@@ -71,40 +72,41 @@ class MockedProcessor(MessageProcessor):
 
 
 @pytest.mark.parametrize(
-    "initial_state,req,expected_response,target_state",
+    "state,req,ignore,error,new_state",
     [
-        (WaitingInitInfo, randmsg.init_info(), None, Working),
-        (WaitingInitInfo, randmsg.user_text(), "control", WaitingInitInfo),
-        (WaitingInitInfo, randmsg.nonfatal_error(), None, WaitingInitInfo),
-        (WaitingInitInfo, randmsg.fatal_error(), None, Finished),
-        (Working, randmsg.init_info(), "control", Working),
-        (Working, randmsg.user_text(), None, Working),
-        (Working, randmsg.nonfatal_error(), None, Working),
-        (Working, randmsg.fatal_error(), None, Finished),
-        (Finished, randmsg.init_info(), "control", Finished),
-        (Finished, randmsg.user_text(), "control", Finished),
-        (Finished, randmsg.nonfatal_error(), None, Finished),
-        (Finished, randmsg.fatal_error(), None, Finished),
+        (WaitingInitInfo, randmsg.init_info(), False, None, Working),
+        (WaitingInitInfo, randmsg.user_text(), True, Error.NON_FATAL, None),
+        (WaitingInitInfo, randmsg.nonfatal_error(), True, None, None),
+        (WaitingInitInfo, randmsg.fatal_error(), False, None, Finished),
+        (WaitingInitInfo, randmsg.graceful_shutdown(), False, None, Finished),
+        (Working, randmsg.init_info(), True, Error.NON_FATAL, None),
+        (Working, randmsg.user_text(), False, None, None),
+        (Working, randmsg.nonfatal_error(), False, None, None),
+        (Working, randmsg.fatal_error(), False, None, Finished),
+        (Working, randmsg.graceful_shutdown(), False, None, Finished),
+        (Finished, randmsg.init_info(), True, None, None),
+        (Finished, randmsg.user_text(), True, None, None),
+        (Finished, randmsg.nonfatal_error(), True, None, None),
+        (Finished, randmsg.fatal_error(), True, None, None),
+        (Finished, randmsg.graceful_shutdown(), True, None, None),
     ],
 )
 async def test_processor_state(
-    initial_state: type[IProcessorState],
+    state: type[IProcessorState],
     req: Message,
-    expected_response: str | None,
-    target_state: type[IProcessorState],
+    ignore: bool,
+    error: Error.Severity | None,
+    new_state: type[IProcessorState] | None,
 ) -> None:
-    processor = MockedProcessor(initial_state())
-
-    await processor.on_request(req)
-    processor.no_more_requests()
-    processor.no_more_responses()
-
-    responses = processor.responses
-    resp = await anext(responses, None)
-    if expected_response is None:
-        assert resp is None
+    verdict = state().on_message(req)
+    assert verdict.ignore == ignore
+    if error is None:
+        assert verdict.error is None
     else:
-        assert isinstance(resp, Message) and resp.WhichOneof("msg") == expected_response
-        assert await anext(responses, None) is None
-
-    assert isinstance(processor.state, target_state)
+        assert verdict.error is not None
+        assert verdict.error.severity == error
+    if new_state is None:
+        assert verdict.new_state is None
+    else:
+        assert verdict.new_state is not None
+        assert isinstance(verdict.new_state, new_state)

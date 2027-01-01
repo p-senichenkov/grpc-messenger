@@ -1,10 +1,10 @@
 import asyncio
 import typing as tp
 from contextlib import asynccontextmanager
-from datetime import timedelta
 
 import grpc
 
+from src.logger import logger
 from src.messenger.message_processor import IMessageProcessor
 from src.messenger.messenger_holder import MessengerFactory
 
@@ -13,13 +13,8 @@ from messenger_rpc.messenger_pb2_grpc import MessengerStub
 
 
 class RpcClient:
-    def __init__(
-        self,
-        channel: grpc.aio.Channel,
-        messenger_factory: MessengerFactory,
-        rpc_timeout: timedelta,
-    ) -> None:
-        self._stream = MessengerStub(channel).Chat(timeout=rpc_timeout.total_seconds())
+    def __init__(self, channel: grpc.aio.Channel, messenger_factory: MessengerFactory) -> None:
+        self._stream = MessengerStub(channel).Chat()
         self._messenger_factory = messenger_factory
 
     async def _receive(self, processor: IMessageProcessor) -> None:
@@ -30,6 +25,7 @@ class RpcClient:
     async def _send(self, processor: IMessageProcessor) -> None:
         async for resp in processor.responses:
             await self._stream.write(resp)
+        logger().info("Client done writing")
         await self._stream.done_writing()
 
     async def run(self) -> None:
@@ -59,10 +55,7 @@ class ClientChatRpc:
 
 @asynccontextmanager
 async def client_connect(
-    hostname: str,
-    port: int,
-    messenger_factory: MessengerFactory,
-    rpc_timeout: timedelta = timedelta(seconds=10),
+    hostname: str, port: int, messenger_factory: MessengerFactory
 ) -> tp.AsyncGenerator[RpcClient]:
     async with grpc.aio.insecure_channel(f"{hostname}:{port}") as channel:
-        yield RpcClient(channel, messenger_factory, rpc_timeout)
+        yield RpcClient(channel, messenger_factory)
