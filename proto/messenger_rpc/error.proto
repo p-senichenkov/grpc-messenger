@@ -1,12 +1,5 @@
 syntax = "proto3";
 
-message ControlMessage {
-  oneof control {
-    Error error = 1;
-    GracefulShutdown graceful_shutdown = 2;
-  }
-}
-
 // Note: we never use RPC errors, because gRPC doesn't allow client to cause errors, and
 // our application is meant to be symmetric. Therefore, any RPC error is considered fatal
 message Error {
@@ -16,13 +9,15 @@ message Error {
     INVALID_MESSAGE = 1;
     // Message (may be) valid, but cannot be processed in the current state
     INVALID_STATE = 2;
-    // UNSPECIFIED is a default and stands for "deserialization error". Other is *specified*
+    // UNSPECIFIED is a default and stands for "deserialization error". OTHER is *specified*
     // unknown error
     OTHER = 100;
   }
 
   enum Severity {
     ERR_SEVERITY_UNSPECIFIED = 0;
+    // Note: Non-fatal error is not "try again" and not just a warning.
+    // It's "I ignored your message, please continue"
     NON_FATAL = 1;
     FATAL = 2;
   }
@@ -30,8 +25,4 @@ message Error {
   Code code = 1; // required
   string err_msg = 2;
   Severity severity = 3; // required
-}
-
-// TODO: Seems not so necessary. Graceful stream closure is graceful enough
-message GracefulShutdown {
 }

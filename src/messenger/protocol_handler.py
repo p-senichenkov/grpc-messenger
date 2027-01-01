@@ -3,16 +3,10 @@ import typing as tp
 from datetime import datetime
 
 from src.logger import logger
-from src.messenger.message_data import (
-    ErrorData,
-    GracefulShutdownData,
-    InitInfoData,
-    MessageData,
-    UserTextData,
-)
+from src.messenger.message_data import ErrorData, InitInfoData, MessageData, UserTextData
 from src.messenger.message_processor import IRemoteProcessor
 
-from messenger_rpc.control_message_pb2 import ControlMessage, Error
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.init_pb2 import InitInfo
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -41,22 +35,11 @@ class ProtocolHandler:
                     yield InitInfoData.from_init_info(msg.init_info)
                 case "user_text":
                     yield UserTextData.from_user_text(msg.user_text, self._peer_username)
-                case "control":
-                    control = msg.control
-                    match control_type := control.WhichOneof("control"):
-                        case "error":
-                            yield ErrorData.from_error(control.error, self._peer_username)
-                            if control.error.severity == Error.FATAL:
-                                break
-                        case "graceful_shutdown":
-                            raise ValueError("Graceful shutdown is not supported anymore. Sorry")
-                            yield GracefulShutdownData(sender=self._peer_username)
-                            break
-                        case _:
-                            await self.send_error(
-                                Error.INVALID_MESSAGE,
-                                f"Unknown control message type: {control_type}",
-                            )
+                case "error":
+                    error = msg.error
+                    yield ErrorData.from_error(error, self._peer_username)
+                    if error.severity == Error.FATAL:
+                        break
                 case _:
                     await self.send_error(
                         Error.INVALID_MESSAGE, f"Unknown message type: {msg_type}"
@@ -77,18 +60,11 @@ class ProtocolHandler:
     async def send_error(
         self, code: Error.Code, msg: str, severity: Error.Severity = Error.NON_FATAL
     ) -> None:
-        self._send(
-            Message(control=ControlMessage(error=Error(code=code, err_msg=msg, severity=severity)))
-        )
+        self._send(Message(error=Error(code=code, err_msg=msg, severity=severity)))
         if severity == Error.Severity.FATAL:
-            self._finish()
+            self.done_sending()
 
-    # TODO: Perhaps we don't need a separate finish message, and can simply close the stream?
-    async def send_finish(self) -> None:
-        # self._send(Message(control=ControlMessage(graceful_shutdown=GracefulShutdown())))
-        self._finish()
-
-    def _finish(self) -> None:
+    def done_sending(self) -> None:
         # TODO: Maybe there is a more Pythonic way?
         self._no_more_sends = True
         if self._done_reading:

@@ -7,7 +7,7 @@ from src.messenger.processor_state import Finished, IProcessorState, WaitingInit
 from tests import randmsg
 from tests.util import text_to_messages
 
-from messenger_rpc.control_message_pb2 import Error
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.message_pb2 import Message
 
 
@@ -78,17 +78,14 @@ class MockedProcessor(MessageProcessor):
         (WaitingInitInfo, randmsg.user_text(), True, Error.NON_FATAL, None),
         (WaitingInitInfo, randmsg.nonfatal_error(), True, None, None),
         (WaitingInitInfo, randmsg.fatal_error(), False, None, Finished),
-        (WaitingInitInfo, randmsg.graceful_shutdown(), False, None, Finished),
         (Working, randmsg.init_info(), True, Error.NON_FATAL, None),
         (Working, randmsg.user_text(), False, None, None),
         (Working, randmsg.nonfatal_error(), False, None, None),
         (Working, randmsg.fatal_error(), False, None, Finished),
-        (Working, randmsg.graceful_shutdown(), False, None, Finished),
         (Finished, randmsg.init_info(), True, None, None),
         (Finished, randmsg.user_text(), True, None, None),
         (Finished, randmsg.nonfatal_error(), True, None, None),
         (Finished, randmsg.fatal_error(), True, None, None),
-        (Finished, randmsg.graceful_shutdown(), True, None, None),
     ],
 )
 async def test_processor_state(

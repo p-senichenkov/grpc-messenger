@@ -5,7 +5,7 @@ import typing as tp
 from src.logger import logger
 from src.messenger.processor_state import IProcessorState, WaitingInitInfo
 
-from messenger_rpc.control_message_pb2 import ControlMessage
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.message_pb2 import Message
 
 
@@ -59,7 +59,7 @@ class MessageProcessor(IMessageProcessor, IRemoteProcessor):
         verdict = self._state.on_message(message)
         # TODO: That's kinda crutch-y
         if verdict.error and not self._finished:
-            await self.send_response(Message(control=ControlMessage(error=verdict.error)))
+            await self.send_response(Message(error=verdict.error))
         if verdict.new_state:
             self._state = verdict.new_state
         if not verdict.ignore:

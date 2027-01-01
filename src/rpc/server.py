@@ -35,11 +35,16 @@ class RpcServer(MessengerServicer):
         messenger = self._messenger_factory()
 
         async with asyncio.TaskGroup() as tg:
-            tg.create_task(messenger.run())
-            tg.create_task(RpcServer._read_requests(requests, messenger.processor))
-            tg.create_task(RpcServer._write_responses(context, messenger.processor))
+            read = tg.create_task(RpcServer._read_requests(requests, messenger.processor))
+            msgr = tg.create_task(messenger.run())
+
+            await RpcServer._write_responses(context, messenger.processor)
+
+            read.cancel()
+            msgr.cancel()
 
         # TODO: Should it be here?
+        # It shouldn't, but I really want to make everything (except for RPC) symmetric
         print("Client disconnected. Waiting for the next client. Ctrl+C to stop")
 
 

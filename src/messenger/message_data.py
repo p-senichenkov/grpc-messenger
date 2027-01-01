@@ -5,7 +5,7 @@ from google.protobuf.timestamp import Timestamp
 
 from src.logger import logger
 
-from messenger_rpc.control_message_pb2 import Error
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.init_pb2 import InitInfo
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -91,18 +91,7 @@ class ErrorData:
         )
 
 
-@dataclass(frozen=True, kw_only=True)
-class GracefulShutdownData:
-    sender: str | None
-
-    def __str__(self) -> str:
-        msg = "Graceful shutdown"
-        if self.sender:
-            msg += f" from {self.sender}"
-        return msg
-
-
-type MessageData = InitInfoData | UserTextData | ErrorData | GracefulShutdownData
+type MessageData = InitInfoData | UserTextData | ErrorData
 
 
 def from_message(message: Message, sender: str | None) -> MessageData:
@@ -111,11 +100,6 @@ def from_message(message: Message, sender: str | None) -> MessageData:
             return InitInfoData.from_init_info(message.init_info)
         case "user_text":
             return UserTextData.from_user_text(message.user_text, sender)
-        case "control":
-            control = message.control
-            match control.WhichOneof("control"):
-                case "error":
-                    return ErrorData.from_error(control.error, sender)
-                case "graceful_shutdown":
-                    assert False, "Graceful shutdown is not supported, sorry"
+        case "error":
+            return ErrorData.from_error(message.error, sender)
     assert False, "unreachable"

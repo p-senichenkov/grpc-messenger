@@ -4,7 +4,7 @@ import pytest
 
 from src.messenger.message_data import ErrorData, InitInfoData, UserTextData
 
-from messenger_rpc.control_message_pb2 import Error
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.init_pb2 import InitInfo
 from messenger_rpc.user_text_pb2 import UserTextMessage
 

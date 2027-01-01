@@ -53,7 +53,7 @@ class Messenger:
                 # await self._message_io.output(text)
                 pass
         logger().info("Messenger finished")
-        await self._protocol_handler.send_finish()
+        self._protocol_handler.done_sending()
 
     def _now(self) -> datetime:
         return datetime.now().astimezone(None)

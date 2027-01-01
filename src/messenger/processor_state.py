@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from src.logger import logger
 
-from messenger_rpc.control_message_pb2 import ControlMessage, Error
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.message_pb2 import Message
 
 
@@ -26,16 +26,11 @@ def _invalid_state(err_msg: str) -> StateVerdict:
     )
 
 
-def _ignore_unexpected_control(control: ControlMessage) -> StateVerdict:
+def _ignore_unexpected_error(error: Error) -> StateVerdict:
     """We ignore unexpected control messages to not flood the network"""
-    logger().warning(f"Got {control.WhichOneof('control')} before init info")
+
+    logger().warning("Got error before init info")
     return StateVerdict(ignore=True)
-
-
-def _is_shutdown_message(msg: Message) -> bool:
-    return (
-        msg.control.WhichOneof("control") == "error" and msg.control.error.severity == Error.FATAL
-    ) or msg.control.WhichOneof("control") == "graceful_shutdown"
 
 
 class WaitingInitInfo(IProcessorState):
@@ -44,10 +39,11 @@ class WaitingInitInfo(IProcessorState):
         match msg_type := msg.WhichOneof("msg"):
             case "init_info":
                 return StateVerdict(new_state=Working())
-            case "control":
-                if _is_shutdown_message(msg):
+            case "error":
+                error = msg.error
+                if error.severity == Error.FATAL:
                     return StateVerdict(new_state=Finished())
-                return _ignore_unexpected_control(msg.control)
+                return _ignore_unexpected_error(error)
             case _:
                 return _invalid_state(f"Got {msg_type} before init info")
 
@@ -57,8 +53,8 @@ class Working(IProcessorState):
         match msg.WhichOneof("msg"):
             case "init_info":
                 return _invalid_state("Got extra init info")
-            case "control":
-                if _is_shutdown_message(msg):
+            case "error":
+                if msg.error.severity == Error.FATAL:
                     return StateVerdict(new_state=Finished())
                 return StateVerdict()
             case _:

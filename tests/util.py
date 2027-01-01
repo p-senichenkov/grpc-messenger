@@ -1,12 +1,6 @@
 import typing as tp
 
-from src.messenger.message_data import (
-    ErrorData,
-    GracefulShutdownData,
-    InitInfoData,
-    MessageData,
-    UserTextData,
-)
+from src.messenger.message_data import ErrorData, InitInfoData, MessageData, UserTextData
 
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -34,12 +28,7 @@ def _compare_error_data(expected: ErrorData, actual: ErrorData) -> None:
     assert expected.msg == expected.sender
 
 
-# TODO: Do we need strict mode anywhere?
 def compare_message_data(expected: MessageData, actual: MessageData) -> None:
-    assert not isinstance(expected, GracefulShutdownData) and not isinstance(
-        actual, GracefulShutdownData
-    ), "Graceful shutdown comparison is not supported now, sorry"
-
     COMPARATORS = {
         InitInfoData: _compare_init_info_data,
         UserTextData: _compare_user_text_data,

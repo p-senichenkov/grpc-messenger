@@ -2,7 +2,7 @@ from random import randint
 
 from google.protobuf.timestamp import from_current_time
 
-from messenger_rpc.control_message_pb2 import ControlMessage, Error, GracefulShutdown
+from messenger_rpc.error_pb2 import Error
 from messenger_rpc.init_pb2 import InitInfo
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -25,19 +25,11 @@ def user_text() -> Message:
 
 def nonfatal_error() -> Message:
     return Message(
-        control=ControlMessage(
-            error=Error(code=Error.Code.OTHER, err_msg=randstr(), severity=Error.Severity.NON_FATAL)
-        )
+        error=Error(code=Error.Code.OTHER, err_msg=randstr(), severity=Error.Severity.NON_FATAL)
     )
 
 
 def fatal_error() -> Message:
     return Message(
-        control=ControlMessage(
-            error=Error(code=Error.Code.OTHER, err_msg=randstr(), severity=Error.Severity.FATAL)
-        )
+        error=Error(code=Error.Code.OTHER, err_msg=randstr(), severity=Error.Severity.FATAL)
     )
-
-
-def graceful_shutdown() -> Message:
-    return Message(control=ControlMessage(graceful_shutdown=GracefulShutdown()))

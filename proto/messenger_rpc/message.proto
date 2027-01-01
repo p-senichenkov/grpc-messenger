@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-import "messenger_rpc/control_message.proto";
+import "messenger_rpc/error.proto";
 import "messenger_rpc/init.proto";
 import "messenger_rpc/user_text.proto";
 
@@ -10,9 +10,7 @@ message Message {
   oneof msg {
     // Note: nothing can be sent before InitInfo
     InitInfo init_info = 1;
-
-    UserTextMessage user_text = 3;
-
-    ControlMessage control = 4;
+    UserTextMessage user_text = 2;
+    Error error = 3;
   }
 }
