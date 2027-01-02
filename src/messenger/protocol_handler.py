@@ -3,7 +3,7 @@ import typing as tp
 from datetime import datetime
 
 from src.logger import logger
-from src.messenger.message_data import ErrorData, InitInfoData, MessageData, UserTextData
+from src.messenger.message_data import MessageData, from_message
 from src.messenger.message_processor import IRemoteProcessor
 
 from messenger_rpc.error_pb2 import Error
@@ -21,37 +21,30 @@ class ProtocolHandler:
         self._peer_username: str | None = None
 
         self._outgoing_messages = asyncio.Queue[Message]()
-        self._outgoing_messages.put_nowait(Message(init_info=InitInfo(username=username)))
         self._no_more_sends = False
         self._done_reading = True
+
+        self.send_init(username)
 
     # TODO: Maybe do not mix everything here? :)
     # TODO: Seems like it's a good place for processor state
     async def incoming_messages(self) -> tp.AsyncIterator[MessageData]:
         async for msg in self._processor.requests:
-            match msg_type := msg.WhichOneof("msg"):
-                case "init_info":
-                    self._peer_username = msg.init_info.username
-                    yield InitInfoData.from_init_info(msg.init_info)
-                case "user_text":
-                    yield UserTextData.from_user_text(msg.user_text, self._peer_username)
-                case "error":
-                    error = msg.error
-                    yield ErrorData.from_error(error, self._peer_username)
-                    if error.severity == Error.FATAL:
-                        break
-                case _:
-                    await self.send_error(
-                        Error.INVALID_MESSAGE, f"Unknown message type: {msg_type}"
-                    )
+            try:
+                yield from_message(msg, self._peer_username)
+            except ValueError as e:
+                await self.send_error(Error.INVALID_MESSAGE, str(e))
+
+            # TODO: Move this into state? Or separate function?
+            # if msg.WhichOneof("msg") == "error" and msg.error.severity == Error.FATAL:
+            #     break
+            # TODO: Maybe it's messenger's business?
+            if msg.WhichOneof("msg") == "init_info":
+                self._peer_username = msg.init_info.username
         self._done_reading = True
         # TODO: Should synchronize
         self._no_more_sends = True
         self._outgoing_messages.shutdown()
-
-    def _send(self, message: Message) -> None:
-        if not self._no_more_sends:
-            self._outgoing_messages.put_nowait(message)
 
     async def send_message(self, sent_at: datetime, message: str) -> None:
         logger().info(f"Sending {message}...")
@@ -63,6 +56,9 @@ class ProtocolHandler:
         self._send(Message(error=Error(code=code, err_msg=msg, severity=severity)))
         if severity == Error.Severity.FATAL:
             self.done_sending()
+
+    def send_init(self, username: str) -> None:
+        self._send(Message(init_info=InitInfo(username=username)))
 
     def done_sending(self) -> None:
         # TODO: Maybe there is a more Pythonic way?
@@ -77,3 +73,7 @@ class ProtocolHandler:
             except asyncio.QueueShutDown:
                 break
         await self._processor.no_more_responses()
+
+    def _send(self, message: Message) -> None:
+        if not self._no_more_sends:
+            self._outgoing_messages.put_nowait(message)

@@ -5,7 +5,7 @@ import pytest
 
 from src.rpc.chat_rpc import IChatRPC, MessengerFactory
 from src.rpc.client import client_connect
-from src.rpc.server import server_listen
+from src.rpc.server import server_listen, one_shot_server_listen
 
 from messenger_rpc.message_pb2 import Message
 from messenger_rpc.user_text_pb2 import UserTextMessage
@@ -46,6 +46,9 @@ def _text_to_messages(texts: tp.Iterable[str]) -> list[Message]:
     return [Message(user_text=UserTextMessage(text=txt)) for txt in texts]
 
 
+HOST = "localhost"
+
+
 @pytest.mark.parametrize(
     "client_to_server,server_to_client,client_count",
     [
@@ -60,7 +63,6 @@ def _text_to_messages(texts: tp.Iterable[str]) -> list[Message]:
 async def test_client_server(
     client_to_server: list[str], server_to_client: list[str], client_count: int
 ):
-    HOST = "localhost"
 
     c2s = _text_to_messages(client_to_server)
     s2c = _text_to_messages(server_to_client)
@@ -72,3 +74,19 @@ async def test_client_server(
     async with server_listen(HOST, None, _make_messenger_factory(s2c, c2s)) as (server, port):
         await _test_client(port)
         await server.stop(1)
+
+
+async def test_one_shot_server():
+    CLIENT_TO_SERVER = _text_to_messages(["1", "2"])
+    SERVER_TO_CLIENT = _text_to_messages(["a", "b"])
+
+    async with asyncio.timeout(2):
+        async with (
+            one_shot_server_listen(
+                HOST, None, _make_messenger_factory(SERVER_TO_CLIENT, CLIENT_TO_SERVER)
+            ) as (_, port),
+            client_connect(
+                HOST, port, _make_messenger_factory(CLIENT_TO_SERVER, SERVER_TO_CLIENT)
+            ) as client,
+        ):
+            await client.run()

@@ -33,6 +33,7 @@ class MessageProcessor(IRemoteProcessor):
         verdict = self._state.on_message(message)
         # TODO: That's kinda crutch-y
         if verdict.error and self._accepting_responses:
+            # TODO: I really dislike that Processor can produce messages itself
             await self.send_response(Message(error=verdict.error))
         if verdict.new_state:
             self._state = verdict.new_state

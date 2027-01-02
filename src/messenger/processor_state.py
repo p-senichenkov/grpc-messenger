@@ -12,6 +12,7 @@ class StateVerdict:
     error: Error | None = None
     new_state: "IProcessorState | None" = None
     ignore: bool = False
+    finish: bool = False
 
 
 class IProcessorState(abc.ABC):

@@ -95,11 +95,12 @@ type MessageData = InitInfoData | UserTextData | ErrorData
 
 
 def from_message(message: Message, sender: str | None) -> MessageData:
-    match message.WhichOneof("msg"):
+    msg_type = message.WhichOneof("msg")
+    match msg_type:
         case "init_info":
             return InitInfoData.from_init_info(message.init_info)
         case "user_text":
             return UserTextData.from_user_text(message.user_text, sender)
         case "error":
             return ErrorData.from_error(message.error, sender)
-    assert False, "unreachable"
+    raise ValueError(f"Unknown message type: {msg_type}")
